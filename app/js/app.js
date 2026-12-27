@@ -11,7 +11,7 @@ const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && win
 const KEY='ghiras-v2';
 const APP_VERSION='1.5.0';
 /* نسخة الويب (آيفون): تُخفى الخيارات التي لا يدعمها المتصفح */
-const WEB=!!window.GH_WEB, HAS_VIB=!!(Cap.Haptics||navigator.vibrate);
+const WEB=!!window.GH_WEB, HAS_VIB=!!(Cap.Haptics||navigator.vibrate), HAS_NOTIF=!WEB||!!Cap.LocalNotifications;
 const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const yKey=()=>{const d=new Date(); d.setDate(d.getDate()-1); return dayKey(d);};
 const DEF_NOTIF={am:true,pm:true,hisn:true,sleep:true,fast:true,prayer:false,palm:true,dhikr:true,friday:true,weekly:true,hilal:true,season:true};
@@ -490,9 +490,9 @@ const NOTIF_LABELS=[['am','أذكار الصباح','بعد الفجر بـ ٢٠
 const fmtT=t=>{ const [h,m]=t.split(':').map(Number), d=new Date(); d.setHours(h,m,0,0); return d.toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'}); };
 const nativeNotifHTML=sw=>`<div class="lbl">التذكيرات</div>
     <div class="listGroup">${NOTIF_LABELS.map(([k,l,d])=>`<div class="lrow"><div><b>${l}</b><small>${d}</small></div>${sw('n_'+k,S.prefs.notif[k])}</div>`).join('')}</div>
-    <div class="listGroup hidden" id="sExactG"><button class="lrow row" id="sExact" style="padding:11px 14px"><div><b>تذكير في وقته بالضبط</b><small>قد يؤخر أندرويد التذكير دقائق؛ اسمح لغِراس بالتنبيهات الدقيقة</small></div>${chev}</button></div>
+    ${WEB?'':`<div class="listGroup hidden" id="sExactG"><button class="lrow row" id="sExact" style="padding:11px 14px"><div><b>تذكير في وقته بالضبط</b><small>قد يؤخر أندرويد التذكير دقائق؛ اسمح لغِراس بالتنبيهات الدقيقة</small></div>${chev}</button></div>
     <div class="lbl">صوت التذكيرات</div>
-    <div class="seg wide" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['drop','صوت غِراس (قطرة ماء)'],['phone','صوت الموبايل']].map(([k,l])=>`<button data-ns="${k}" class="${(S.prefs.nsound||'drop')===k?'on':''}">${l}</button>`).join('')}</div>
+    <div class="seg wide" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['drop','صوت غِراس (قطرة ماء)'],['phone','صوت الموبايل']].map(([k,l])=>`<button data-ns="${k}" class="${(S.prefs.nsound||'drop')===k?'on':''}">${l}</button>`).join('')}</div>`}
     <div class="lbl">وقت تذكير أذكار النوم</div>
     <select class="select" id="sSleep">${['21:00','21:30','22:00','22:30','23:00','23:30','00:00','00:30','01:00'].map(t=>`<option value="${t}" ${t===S.prefs.sleepAt?'selected':''}>${fmtT(t)}</option>`).join('')}</select>`;
 function openSettings(){
@@ -500,9 +500,9 @@ function openSettings(){
   sheet(`<div class="shead"><h2>الإعدادات</h2></div>
     <div class="lbl">المظهر</div>
     <div class="seg wide" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto','تلقائي'],['light','فاتح'],['dark','داكن']].map(([k,l])=>`<button data-th="${k}" class="${S.prefs.theme===k?'on':''}">${l}</button>`).join('')}</div>
-    <div class="lbl">المدينة (لمواقيت الصلاة${WEB?'':' والتذكيرات'})</div>
+    <div class="lbl">المدينة (لمواقيت الصلاة${HAS_NOTIF?' والتذكيرات':''})</div>
     <select class="select" id="sCity">${window.CITIES.map(c=>`<option value="${c[0]}" ${c[0]===S.prefs.city?'selected':''}>${c[1]}</option>`).join('')}</select>
-    ${WEB?(window.GH_PUSH?window.GH_PUSH.html():''):nativeNotifHTML(sw)}
+    ${WEB?(window.GH_PUSH?window.GH_PUSH.html(nativeNotifHTML(sw)):''):nativeNotifHTML(sw)}
     ${GN?`<div class="lbl">الشاشة الرئيسية</div>
     <div class="listGroup"><button class="lrow row" id="sPin" style="padding:11px 14px"><div><b>أضف ودجت غِراس</b><small>نخل اليوم وسلسلتك على شاشة موبايلك، وضغطة تفتح العدّاد</small></div>${chev}</button></div>`:''}
     <div class="lbl">حجم خط الأذكار</div>
@@ -528,15 +528,16 @@ function openSettings(){
     <button class="btn danger" id="sZero">تصفير عدّادات اليوم</button><button class="btn danger" id="sReset">مسح كل البيانات بما فيها المزرعة</button><button class="btn" data-close>تم</button>`,h=>{
       h.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{ S.prefs.theme=b.dataset.th; save(); applyTheme(); h.querySelectorAll('[data-th]').forEach(x=>x.classList.toggle('on',x===b)); });
       h.querySelector('#sCity').onchange=e=>{ S.prefs.city=e.target.value; save(); scheduleAll(); };
-      if(WEB&&window.GH_PUSH) window.GH_PUSH.bind(h);
-      if(!WEB) NOTIF_LABELS.forEach(([k])=>h.querySelector('#n_'+k).onclick=async e=>{ const b=e.currentTarget; S.prefs.notif[k]=!S.prefs.notif[k]; save(); b.setAttribute('aria-checked',S.prefs.notif[k]); await ensureNotifPerm(); scheduleAll(); });
+      if(WEB&&window.GH_PUSH) window.GH_PUSH.bind(h,()=>{ if(h.querySelector('#pOn')) openSettings(); },flash,scheduleAll);
+      const hasN=!!h.querySelector('#n_am');
+      if(hasN) NOTIF_LABELS.forEach(([k])=>h.querySelector('#n_'+k).onclick=async e=>{ const b=e.currentTarget; S.prefs.notif[k]=!S.prefs.notif[k]; save(); b.setAttribute('aria-checked',S.prefs.notif[k]); await ensureNotifPerm(); scheduleAll(); });
       const tg=(id,key)=>{ const el=h.querySelector(id); if(el) el.onclick=e=>{ S.prefs[key]=!S.prefs[key]; save(); e.currentTarget.setAttribute('aria-checked',S.prefs[key]); if(key==='vol') setupVolume(); }; };
       const pin=h.querySelector('#sPin'); if(pin) pin.onclick=async()=>{ pushNative(); let ok=false; try{ ok=(await GN.pinWidget()).ok; }catch(e){} if(!ok) flash('اضغط مطولًا على شاشة موبايلك ثم اختر الأدوات'); };
       if(LN) exactOK().then(ok=>{ const g=h.querySelector('#sExactG'); if(g&&!ok) g.classList.remove('hidden'); }); if(!WEB) h.querySelector('#sExact').onclick=async()=>{ try{ await LN.changeExactNotificationSetting(); }catch(e){} if(await exactOK()) h.querySelector('#sExactG').classList.add('hidden'); scheduleAll(); };
       const sc=h.querySelector('#sCloud'); if(sc) sc.onclick=()=>{ S.prefs.cloud=S.prefs.cloud===false; save(); pushNative(); sc.setAttribute('aria-checked',S.prefs.cloud); };
       h.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{ S.prefs.adh=b.dataset.ad; save(); h.querySelectorAll('[data-ad]').forEach(x=>x.classList.toggle('on',x===b)); if(!stack.length) RENDER[tab](); });
       tg('#sHap','hap'); tg('#sSnd','sound'); tg('#sVol','vol');
-      if(!WEB) h.querySelector('#sSleep').onchange=e=>{ S.prefs.sleepAt=e.target.value; save(); scheduleAll(); };
+      if(hasN) h.querySelector('#sSleep').onchange=e=>{ S.prefs.sleepAt=e.target.value; save(); scheduleAll(); };
       h.querySelectorAll('[data-fs]').forEach(b=>b.onclick=()=>{ S.prefs.fs=+b.dataset.fs; save(); applyFs(); h.querySelectorAll('[data-fs]').forEach(x=>x.classList.toggle('on',x===b)); });
       h.querySelectorAll('[data-ho]').forEach(b=>b.onclick=()=>{ S.prefs.hOff=+b.dataset.ho; save(); h.querySelectorAll('[data-ho]').forEach(x=>x.classList.toggle('on',x===b)); h.querySelector('#hPrev').textContent=hijri()+' — عدّله إن اختلف عن بلدك'; scheduleAll(); });
       if(!WEB) h.querySelector('#sMail').onclick=()=>openExt('mailto:?subject='+encodeURIComponent('غراس — اقتراح')+'&body='+encodeURIComponent('\n\n—\nالإصدار '+APP_VERSION));
@@ -577,7 +578,7 @@ async function scheduleAll(){
     await ensureChannels(); const exact=await exactOK(), drop=(S.prefs.nsound||'drop')==='drop';
     const N=S.prefs.notif, list=[], now=new Date(), add=(id,at,title,body,open)=>{ if(at>now) list.push(Object.assign({id,title,body,isExactNotification:exact,schedule:{at,allowWhileIdle:true},extra:{open},smallIcon:'ic_stat_icon',iconColor:'#1E7A4C',channelId:drop?'ghiras_drop':'ghiras_default'},drop?{sound:'ghiras_drop.wav'}:{})); };
     const atH=(d,h,m)=>{ const x=new Date(d); x.setHours(h,m,0,0); return x; }, plus=(t,min)=>new Date(t.getTime()+min*60000);
-    for(let i=0;i<6;i++){
+    for(let i=0;i<(WEB?14:6);i++){
       const d=new Date(); d.setDate(d.getDate()+i); const t=window.Prayer.day(d,S.prefs.city), b=(i+1)*100;
       if(N.am) add(b+1,plus(t.fajr,20),'أذكار الصباح','أصبحنا وأصبح الملك لله — ابدأ يومك بأذكار الصباح','adhkar-am');
       if(N.hisn) add(b+2,plus(t.sunrise,30),'ورد الحماية','لا إله إلا الله وحده لا شريك له… ١٠٠ مرة: حِرز من الشيطان حتى تُمسي','hisn');
@@ -592,7 +593,7 @@ async function scheduleAll(){
       if(N.dhikr) [10,16,19].forEach((h,j)=>{ const a=BY[DHIKR_ROT[(i*3+j)%DHIKR_ROT.length]]; add(b+30+j,atH(d,h,j===2?45:0),a.name,`${a.text.replace(/[ً-ْ]/g,'')} — ${a.short}`,a.id); });
       if(S.kh && S.kh.at && S.kh.at!=='off' && S.kh.page<QP){ const [kh,km]=S.kh.at.split(':').map(Number); const kd=i===0?khToday():null; add(b+60,atH(d,kh,km),'وِرد الختمة',kd?(kd.done?'أتممت وِرد اليوم — زد إن استطعت':`وِردك اليوم: صفحات ${ar(kd.from)}–${ar(kd.to)}`):`وِردك اليوم حوالي ${ar(Math.ceil((QP-S.kh.page)/Math.max(1,S.kh.days-daysBetween(S.kh.start,dayKey())-i)))} صفحة`,'quran'); }
       if(N.friday && d.getDay()===5) add(b+40,atH(d,10,30),'يوم الجمعة','سورة الكهف، والإكثار من الصلاة على النبي ﷺ','sura-kahf');
-      if(N.weekly && d.getDay()===5){ const wk=[...Array(7)].reduce((s,_,k)=>{ const x=new Date(); x.setDate(x.getDate()-k); return s+(dayKey(x)===S.day?cnt('palm'):(S.hist[dayKey(x)]||0)); },0); add(b+41,atH(d,20,0),'ملخص أسبوعك',`زرعت ${ar(wk)} نخلة هذا الأسبوع — ومزرعتك فيها ${ar(tot('palm'))} نخلة`,'palm'); }
+      if(N.weekly && i<7 && d.getDay()===5){ const wk=[...Array(7)].reduce((s,_,k)=>{ const x=new Date(); x.setDate(x.getDate()-k); return s+(dayKey(x)===S.day?cnt('palm'):(S.hist[dayKey(x)]||0)); },0); add(b+41,atH(d,20,0),'ملخص أسبوعك',`زرعت ${ar(wk)} نخلة هذا الأسبوع — ومزرعتك فيها ${ar(tot('palm'))} نخلة`,'palm'); }
     }
     /* الهلال والمواسم: تُجدول لثلاثة أشهر قادمة حتى لو لم يُفتح التطبيق */
     if(N.hilal||N.season) for(let i=0;i<95;i++){
@@ -604,7 +605,7 @@ async function scheduleAll(){
         if(h.m===12&&h.d===9) add(b+3,atH(d,13,0),'يوم عرفة','«خير الدعاء دعاء يوم عرفة» — لا إله إلا الله وحده لا شريك له','season-arafah');
       }
     }
-    if(list.length) await LN.schedule({notifications:list});
+    if(list.length||WEB) await LN.schedule({notifications:list});
   }catch(e){ console.log('notif',e); }
 }
 if(LN){ try{ LN.addListener('localNotificationActionPerformed',a=>{ closeSheet(); route(a.notification&&a.notification.extra&&a.notification.extra.open); }); }catch(e){} }
@@ -660,9 +661,9 @@ function renderOnb(){
   if(onbStep===0) body=`<div class="onbArt"><svg id="onbFarm"></svg></div><h2>مزرعتك في الجنة</h2><q>«مَن قال: سبحان الله العظيم وبحمده، غُرست له نخلة في الجنة»</q><p>كل تسبيحة تزرع نخلة في مزرعتك، وتراها تكبر يومًا بعد يوم.</p>`;
   if(onbStep===1) body=`<h2 style="margin-top:12px">أورادك كل يوم</h2><p>من القرآن والسنة، ومصادرها كلها في صفحة المصادر.</p><div class="featList">
     ${[['sun','#B7791F','#FBF0DC','أذكار الصباح والمساء','حسب مواقيت الصلاة في مدينتك'],['shield','#3949A3','#E7EAF7','درع اليوم','ورد الحماية ١٠٠ مرة وأذكار التحصين'],['list','#1E7A4C','#E3F0E7','بعد الصلاة','التسبيح ٣٣ ×٣ وتمام المائة'],['palm','#1E7A4C','#E3F0E7','غِراس الجنة','نخل، وكنوز، وحسنات تراها تكبر']].map(([i,t,bg,b,s])=>`<div class="feat"><div class="ico" style="--tint:${t};background:${bg}">${icon(i,t)}</div><div><b>${b}</b><small>${s}</small></div></div>`).join('')}</div>`;
-  if(onbStep===2) body=`<h2 style="margin-top:12px">مدينتك</h2><p>نحدد بها وقت أذكار الصباح (من الفجر) والمساء (من العصر)${WEB?'':'، ومواعيد التذكير'}.</p>
+  if(onbStep===2) body=`<h2 style="margin-top:12px">مدينتك</h2><p>نحدد بها وقت أذكار الصباح (من الفجر) والمساء (من العصر)${HAS_NOTIF?'، ومواعيد التذكير':''}.</p>
     <select class="select" id="oCity">${window.CITIES.map(c=>`<option value="${c[0]}" ${c[0]===S.prefs.city?'selected':''}>${c[1]}</option>`).join('')}</select>
-    ${WEB?'':`<div class="featList"><div class="feat"><div class="ico" style="--tint:#1E7A4C;background:#E3F0E7">${icon('bell','#1E7A4C')}</div><div><b>تذكيرات لطيفة</b><small>أذكار الصباح والمساء، ورد الحماية، ومزرعتك — تقدر تغيّرها من الإعدادات</small></div></div></div>`}`;
+    ${!HAS_NOTIF?'':`<div class="featList"><div class="feat"><div class="ico" style="--tint:#1E7A4C;background:#E3F0E7">${icon('bell','#1E7A4C')}</div><div><b>تذكيرات لطيفة</b><small>أذكار الصباح والمساء، ورد الحماية، ومزرعتك — تقدر تغيّرها من الإعدادات</small></div></div></div>`}`;
   v.innerHTML=`<div class="onb">${body}<div class="spacer"></div>${dots}<button class="btn" id="oNext">${onbStep<2?'التالي':'ابدأ'}</button>${onbStep<2?'<button class="btn ghost" id="oSkip">تخطَّ</button>':''}</div>`;
   if(onbStep===0){ const F=window.makeFarm($('#onbFarm'),360,300); F.set(Math.max(24,tot('palm')),false); }
   const city=$('#oCity'); if(city) city.onchange=e=>{ S.prefs.city=e.target.value; save(); };
