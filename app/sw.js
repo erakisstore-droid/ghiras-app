@@ -1,0 +1,6 @@
+/* غِراس: كل الملفات محفوظة على الجهاز، والتحديث يُحمَّل كاملًا ثم يظهر في الفتح التالي */
+const V='9ca1daf0cd', FILES=["./", "css/app.css", "data/quran-meta.js", "data/quran-uthmani.txt", "fonts/Amiri-Bold.woff2", "fonts/AmiriQuran-Regular.woff2", "fonts/IBMPlexSansArabic-Bold.woff2", "fonts/IBMPlexSansArabic-Medium.woff2", "fonts/IBMPlexSansArabic-Regular.woff2", "fonts/IBMPlexSansArabic-SemiBold.woff2", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png", "js/app.js", "js/data.js", "js/hisn.js", "js/prayer.js", "js/scenes.js", "js/web.js", "manifest.webmanifest", "sounds/ghiras_drop.wav"];
+self.addEventListener('install',e=>{ e.waitUntil(caches.open('ghiras-'+V).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())); });
+self.addEventListener('activate',e=>{ e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('ghiras-')&&x!=='ghiras-'+V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())); });
+self.addEventListener('fetch',e=>{ const u=new URL(e.request.url); if(e.request.method!=='GET'||u.origin!==location.origin) return;
+  e.respondWith(caches.open('ghiras-'+V).then(c=>c.match(e.request.mode==='navigate'?'./':e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request))); });
