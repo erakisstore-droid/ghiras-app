@@ -500,7 +500,7 @@ function openSettings(){
   sheet(`<div class="shead"><h2>الإعدادات</h2></div>
     <div class="lbl">المظهر</div>
     <div class="seg wide" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto','تلقائي'],['light','فاتح'],['dark','داكن']].map(([k,l])=>`<button data-th="${k}" class="${S.prefs.theme===k?'on':''}">${l}</button>`).join('')}</div>
-    <div class="lbl">المدينة (لمواقيت الصلاة والتذكيرات)</div>
+    <div class="lbl">المدينة (لمواقيت الصلاة${WEB?'':' والتذكيرات'})</div>
     <select class="select" id="sCity">${window.CITIES.map(c=>`<option value="${c[0]}" ${c[0]===S.prefs.city?'selected':''}>${c[1]}</option>`).join('')}</select>
     ${WEB?(window.GH_PUSH?window.GH_PUSH.html():''):nativeNotifHTML(sw)}
     ${GN?`<div class="lbl">الشاشة الرئيسية</div>
