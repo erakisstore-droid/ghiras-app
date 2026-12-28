@@ -41,6 +41,7 @@ const times=n=> n===1?'مرة':n===2?'مرتان':`${ar(n)} ${n<=10?'مرات':'
 const sessDone=p=> listOf(p).filter(z=>scnt(z,p)>=z.n).length;
 function touchStreak(){ const t=dayKey(); S.act[t]=1; if(S.last!==t){ S.streak=(S.last===yKey())?(S.streak||0)+1:1; S.last=t; S.best=Math.max(S.best||0,S.streak); } }
 function bump(id,d,p){ roll(); if(d>0) touchStreak(); const k=ckey(id,p); S.c[k]=Math.max(0,(S.c[k]||0)+d); S.tot[id]=Math.max(0,(S.tot[id]||0)+d); if(id==='palm') S.hist[S.day]=S.c.palm; save(); checkMilestones(); }
+const wadd=(k,d)=>{ if(WEB){ S.w=S.w||{}; S.w[k]=Math.max(0,(S.w[k]||0)+d); } };
 const streakNow=()=> (S.last===dayKey()||S.last===yKey()) ? (S.streak||0) : 0;
 const pName=p=> p==='am'?'الصباح':p==='pm'?'المساء':'النوم';
 
@@ -423,7 +424,7 @@ function buildAdhkar(scrollToCur){
 }
 function sessTap(z){
   const k=skey(z,sesP), n=S.c[k]||0; if(n>=z.n) return;
-  roll(); touchStreak(); S.c[k]=n+1; if(z.shared){ S.tot[z.id]=(S.tot[z.id]||0)+1; if(z.id==='hisn'&&n+1===z.n) S.hisnDays=(S.hisnDays||0)+1; } save(); if(z.shared) checkMilestones(); haptic(n+1===z.n);
+  roll(); touchStreak(); S.c[k]=n+1; if(z.shared){ S.tot[z.id]=(S.tot[z.id]||0)+1; if(z.id==='hisn'&&n+1===z.n) S.hisnDays=(S.hisnDays||0)+1; } else wadd('adh',1); save(); if(z.shared) checkMilestones(); haptic(n+1===z.n);
   const L=listOf(sesP), card=$(`#v-adhkar [data-z="${L.indexOf(z)}"]`), pill=card&&card.querySelector('.cntPill');
   if(n+1<z.n){ if(pill) pill.textContent=ar(z.n-n-1); card.classList.remove('pulse'); void card.offsetWidth; card.classList.add('pulse'); return; }
   const top=$('#aList').scrollTop; buildAdhkar(false); $('#aList').scrollTop=top;
@@ -449,11 +450,11 @@ function buildTasbeeh(){
   $('#tBack').onclick=()=>showTab(tab);
   $('#tInfo').onclick=()=>infoSheet({name:'التسبيح دبر الصلاة',icon:'list',tint:'#1E7A4C',bg:'#E3F0E7',hadith:T.hadith,src:T.src,grade:T.grade,tip:'٣٣ تسبيحة، ٣٣ تحميدة، ٣٣ تكبيرة، وتمام المائة: لا إله إلا الله وحده لا شريك له… العدّاد ينتقل تلقائيًا بين الأذكار.'});
   v.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>{ curPrayer=b.dataset.pr; buildTasbeeh(); });
-  const tapF=()=>{ const n=prayerTotal(curPrayer); if(n>=100) return; roll(); touchStreak(); S.tas[curPrayer]=n+1; save(); const ph=phaseOf(n+1); haptic(ph.in===0||n+1===100); refreshTasbeeh();
+  const tapF=()=>{ const n=prayerTotal(curPrayer); if(n>=100) return; roll(); touchStreak(); S.tas[curPrayer]=n+1; wadd('tas',1); save(); const ph=phaseOf(n+1); haptic(ph.in===0||n+1===100); refreshTasbeeh();
     const b=$('#tTap'); b.classList.add('press'); setTimeout(()=>b.classList.remove('press'),90);
     if(n+1===100) setTimeout(()=>doneSheet({name:'التسبيح بعد '+T.prayers.find(p=>p[0]===curPrayer)[1],icon:'check',tint:'#1E7A4C',bg:'#E3F0E7',doneT:'أتممت المائة',target:100,rewards:['غُفرت الخطايا وإن كانت مثل زبد البحر'],hadith:T.hadith,src:T.src,grade:T.grade},true,100),400); };
   $('#tTap').onclick=e=>{ e.stopPropagation(); tapF(); }; $('#tRing').onclick=tapF; activeTap=tapF;
-  $('#tUndo').onclick=()=>{ const n=prayerTotal(curPrayer); if(n>0){ S.tas[curPrayer]=n-1; save(); refreshTasbeeh(); } };
+  $('#tUndo').onclick=()=>{ const n=prayerTotal(curPrayer); if(n>0){ S.tas[curPrayer]=n-1; wadd('tas',-1); save(); refreshTasbeeh(); } };
   $('#tReset').onclick=()=>{ if(!prayerTotal(curPrayer)) return; confirmSheet('إعادة العدّ؟','سيعود تسبيح '+T.prayers.find(p=>p[0]===curPrayer)[1]+' إلى الصفر','إعادة العدّ',()=>{ S.tas[curPrayer]=0; save(); refreshTasbeeh(); }); };
   $('#tKursi').onclick=()=>{ S.kursi[curPrayer]=!S.kursi[curPrayer]; save(); $('#tKursi').setAttribute('aria-checked',S.kursi[curPrayer]?'true':'false'); haptic(); };
 }
