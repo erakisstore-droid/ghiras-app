@@ -3,7 +3,14 @@
   var ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1), android=/Android/.test(ua);
   var standalone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
   var inApp=/FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|Snapchat|WhatsApp/i.test(ua);
-  if('serviceWorker' in navigator) addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+  if('serviceWorker' in navigator){
+    /* تحديث تلقائي: الآيفون يكمل التطبيق من الخلفية دون إعادة تحميل، فنفحص الجديد مع كل رجوع ونعيد التحميل في لحظة لا تقطع المستخدم */
+    var reg=null, had=!!navigator.serviceWorker.controller, stale=false, touched=false, seen=Date.now(), last=Date.now();
+    addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').then(function(r){ reg=r; }).catch(function(){}); });
+    addEventListener('pointerdown',function(){ touched=true; },true);
+    navigator.serviceWorker.addEventListener('controllerchange',function(){ if(!had){ had=true; return; } if(!touched&&Date.now()-seen<15000) location.reload(); else stale=true; });
+    document.addEventListener('visibilitychange',function(){ if(document.hidden) return; if(stale){ location.reload(); return; } touched=false; seen=Date.now(); if(reg&&Date.now()-last>60000){ last=Date.now(); reg.update().catch(function(){}); } });
+  }
   if(standalone){ try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){} return; }
   if(!ios&&!android) return;
   var P='https://play.google.com/store/apps/details?id=com.erakis.ghiras';
