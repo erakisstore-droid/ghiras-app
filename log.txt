@@ -1,0 +1,11 @@
+iphone15 palms: 10
+iphone15 reminders area: true
+iphone15 kept after reload: 10
+iphone15 sw: "activated"
+iphone15 caches: [["ghiras-553e3b95a7"],24]
+iphoneSE palms: 10
+iphoneSE reminders area: true
+iphoneSE kept after reload: 10
+iphoneSE sw: "activated"
+iphoneSE caches: [["ghiras-553e3b95a7"],24]
+errors: []
