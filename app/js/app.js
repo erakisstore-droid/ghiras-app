@@ -9,14 +9,14 @@ const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && win
 
 /* ================= state ================= */
 const KEY='ghiras-v2';
-const APP_VERSION='1.5.0';
+const APP_VERSION='1.6.0';
 /* نسخة الويب (آيفون): تُخفى الخيارات التي لا يدعمها المتصفح */
 const WEB=!!window.GH_WEB, HAS_VIB=!!(Cap.Haptics||navigator.vibrate), HAS_NOTIF=!WEB||!!Cap.LocalNotifications;
 const dayKey=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const yKey=()=>{const d=new Date(); d.setDate(d.getDate()-1); return dayKey(d);};
 const DEF_NOTIF={am:true,pm:true,hisn:true,sleep:true,fast:true,prayer:false,palm:true,dhikr:true,friday:true,weekly:true,hilal:true,season:true};
 const fresh=()=>({v:3,day:dayKey(),c:{},tot:{},tas:{},kursi:{},streak:0,last:null,best:0,hisnDays:0,hist:{},ms:[],onboarded:false,
-  act:{},since:dayKey(),prefs:{hap:true,sound:false,vol:true,theme:'auto',city:'riyadh',fs:1,hOff:0,sleepAt:'22:30',adh:'short',cloud:true,notif:{...DEF_NOTIF}}});
+  act:{},since:dayKey(),prefs:{hap:true,sound:false,vol:true,theme:'auto',city:'riyadh',fs:1,hOff:0,sleepAt:'21:00',adh:'short',cloud:true,notif:{...DEF_NOTIF}}});
 const hadState=(()=>{ try{ return !!localStorage.getItem(KEY); }catch(e){ return true; } })();
 let S; try{ S=JSON.parse(localStorage.getItem(KEY))||fresh(); }catch(e){ S=fresh(); }
 (function migrate(){ const f=fresh(); S.prefs=Object.assign(f.prefs,S.prefs||{}); S.prefs.notif=Object.assign({...DEF_NOTIF},S.prefs.notif||{}); S.hist=S.hist||{}; S.ms=S.ms||[]; S.act=S.act||{}; S.since=S.since||dayKey(); if((S.v||0)<3) S.onboarded=false; S.v=3; })();
@@ -42,6 +42,12 @@ const sessDone=p=> listOf(p).filter(z=>scnt(z,p)>=z.n).length;
 function touchStreak(){ const t=dayKey(); S.act[t]=1; if(S.last!==t){ S.streak=(S.last===yKey())?(S.streak||0)+1:1; S.last=t; S.best=Math.max(S.best||0,S.streak); } }
 function bump(id,d,p){ roll(); if(d>0) touchStreak(); const k=ckey(id,p); S.c[k]=Math.max(0,(S.c[k]||0)+d); S.tot[id]=Math.max(0,(S.tot[id]||0)+d); if(id==='palm') S.hist[S.day]=S.c.palm; save(); checkMilestones(); }
 const wadd=(k,d)=>{ if(WEB){ S.w=S.w||{}; S.w[k]=Math.max(0,(S.w[k]||0)+d); } };
+/* الوقت القديم ١٠:٣٠ كان افتراضيًا، فيتحوّل إلى ٩ ما لم يختر المستخدم وقتًا بعد هذا الإصدار */
+if(!S.prefs.sleepSet&&S.prefs.sleepAt==='22:30') S.prefs.sleepAt='21:00';
+const SLT=[...Array(25)].map((_,i)=>{ const m=(19*60+i*15)%1440; return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); });
+const sleepOpts=()=>SLT.map(t=>`<option value="${t}" ${t===(S.prefs.sleepAt||'21:00')?'selected':''}>${fmtT(t)}</option>`).join('');
+const ishaNote=()=>`العشاء اليوم في ${cityName()} ${window.Prayer.fmt(window.Prayer.day(new Date(),S.prefs.city).isha)}، والتذكير يأتي بعده دائمًا.`;
+const setSleep=v=>{ S.prefs.sleepAt=v; S.prefs.sleepSet=true; save(); scheduleAll(); };
 const streakNow=()=> (S.last===dayKey()||S.last===yKey()) ? (S.streak||0) : 0;
 const pName=p=> p==='am'?'الصباح':p==='pm'?'المساء':'النوم';
 
@@ -113,7 +119,7 @@ function showTab(k){ closeSheet(); tab=k; stack=[]; activeTap=null; hideAll(); $
 function push(view){ closeSheet(); stack.push(view); hideAll(); const v=$('#v-'+view); v.classList.remove('hidden'); v.classList.remove('push'); void v.offsetWidth; v.classList.add('push'); $('#tabbar').classList.add('hidden'); }
 function back(){ if($('#sheetHost').innerHTML){ closeSheet(); return true; } if(stack[stack.length-1]==='dua'&&duaSec){ openDua(); return true; } if(stack.length){ showTab(tab); return true; } if(tab!=='home'){ showTab('home'); return true; } return false; }
 const backLabel=()=>TABS.find(t=>t[0]===tab)[1];
-const navHTML=(title,id)=>`<div class="nav"><button class="back" id="${id}Back">${icon('chevronR')}<span>${backLabel()}</span></button><div class="ttl">${title}</div><div class="end"><button class="infoBtn" id="${id}Info" aria-label="الدليل">${icon('info')}</button></div></div>`;
+const navHTML=(title,id,sh)=>`<div class="nav"><button class="back" id="${id}Back">${icon('chevronR')}<span>${backLabel()}</span></button><div class="ttl">${title}</div><div class="end">${sh?shBtn(sh,'infoBtn'):''}<button class="infoBtn" id="${id}Info" aria-label="الدليل">${icon('info')}</button></div></div>`;
 function route(open){ if(!open) return; if(open.startsWith('sura-')){ openSura(open.slice(5)); return; } if(open==='quran'){ S.kh?openQuran():khSetup(); return; } if(open==='free'){ openFree(); return; } if(open.startsWith('season-')){ openSeason(open.slice(7)); return; } if(open.startsWith('fast-')){ const f=FS[open.slice(5)]; if(f) infoSheet({name:f.title,icon:'moon',tint:'#8A5A12',bg:'#F6EEDB',hadith:f.hadith,src:f.src,grade:f.grade}); return; } if(open.startsWith('adhkar')) openAdhkar(open.split('-')[1]); else if(open.startsWith('tas')) openTasbeeh(open.split('-')[1]); else if(BY[open]) openWird(open); }
 
 /* ================= rows ================= */
@@ -166,7 +172,8 @@ async function openSura(k){
   const pg=$('#qPage'), id=k==='kahf'?(fridayKey()||dayKey()):dayKey(), sp=S.spos&&S.spos[k]; let tm=0;
   if(sp&&sp.d===id&&!suraDone(k)) pg.scrollTop=sp.r*pg.scrollHeight;
   pg.onscroll=()=>{ clearTimeout(tm); tm=setTimeout(()=>{ if(!pg.isConnected) return; S.spos=S.spos||{}; S.spos[k]={d:id,r:pg.scrollTop/pg.scrollHeight}; save(); },300); };
-  $('#qDone').onclick=()=>{ clearTimeout(tm); pg.onscroll=null; if(!suraDone(k)){ roll(); touchStreak(); if(k==='kahf') S.kahf=fridayKey()||S.kahf; else S.c['sura:'+k]=1; if(S.spos) delete S.spos[k]; save(); haptic(true); flash('تقبّل الله'); setTimeout(leave,650); } else leave(); };
+  $('#qDone').onclick=()=>{ clearTimeout(tm); pg.onscroll=null; if(!suraDone(k)){ roll(); touchStreak(); if(k==='kahf') S.kahf=fridayKey()||S.kahf; else S.c['sura:'+k]=1; if(S.spos) delete S.spos[k]; save(); haptic(true);
+    sheet(`<div class="shead">${bigIco(x)}<h2>قرأت ${x.name}</h2><span>تقبّل الله منك</span></div><button class="btn" id="qOk">تم</button><button class="btn soft" data-sh="${shReg({a:1,i:x.icon,big:'قرأتُ '+x.name,sub:'الحمد لله'})}">${SHI}شارك إنجازك</button>`,h=>{ h.querySelector('#qOk').onclick=leave; }); } else leave(); };
 }
 function sleepRowHTML(){ const d=sessDone('sleep'), L=SL.length; return `<button class="row" data-adhkar="sleep">${sesIco('sleep')}<div class="rtext"><b>أذكار النوم</b><small>${d>=L?'اكتملت — تصبح على خير':`${ar(L)} ذكرًا قبل أن تنام`}</small></div>${d>=L?doneMark:d?`<span class="rval">${ar(d)} / ${ar(L)}</span>`:''}${chev}</button>`; }
 function seasonCardHTML(){
@@ -215,6 +222,7 @@ RENDER.home=function(){
     <div class="card">${garden.map(rowHTML).join('')}</div>
     <div class="sec"><h2>وقت الكرب</h2></div>
     <div class="card">${karb.map(rowHTML).join('')}</div>
+    <div class="fbCard"><b>شكاوى ومقترحات</b><span>راسلنا على البريد المكتوب في صفحة غِراس على جوجل بلاي. نقرأ كل رسالة.</span></div>
     <div class="quote"><q>«أعددتُ لعبادي الصالحين ما لا عينٌ رأت، ولا أذنٌ سمعت، ولا خطر على قلب بشر»</q></div>
   </div>`;
   const F=window.makeFarm($('#homeFarm'),360,210); F.set(tot('palm'),false);
@@ -232,7 +240,7 @@ const MS=[
   {id:'a1000',k:'alf',v:10000,t:'١٠٬٠٠٠ حسنة',d:'من ورد ألف حسنة',i:'lamp'}];
 const msVal=m=> m.k==='palm'?tot('palm'):m.k==='streak'?(S.best||0):m.k==='hisn'?(S.hisnDays||0):m.k==='kanz'?tot('kanz'):m.k==='alf'?tot('alf')*10:0;
 function checkMilestones(){ for(const m of MS){ if(!S.ms.includes(m.id) && msVal(m)>=m.v){ S.ms.push(m.id); save(); showBanner(m); break; } } }
-function showBanner(m){ const b=document.createElement('div'); b.className='banner'; b.innerHTML=`<div class="medal">${icon(m.i,'#fff')}</div><div><b>ما شاء الله — ${m.t}</b><small>${m.d}${m.x?'':' · وصلتَ لمحطة جديدة'}</small></div>`; $('#app').appendChild(b); haptic(true); setTimeout(()=>{ b.style.transition='transform .4s,opacity .4s'; b.style.transform='translateY(-130%)'; b.style.opacity='0'; setTimeout(()=>b.remove(),450); },3200); }
+function showBanner(m){ const b=document.createElement('div'); b.className='banner'; b.innerHTML=`<div class="medal">${icon(m.i,'#fff')}</div><div><b>ما شاء الله — ${m.t}</b><small>${m.d}${m.x?'':' · وصلتَ لمحطة جديدة'}</small></div>${m.id?shBtn({a:1,i:m.i,big:m.t,sub:m.d}):''}`; $('#app').appendChild(b); haptic(true); setTimeout(()=>{ b.style.transition='transform .4s,opacity .4s'; b.style.transform='translateY(-130%)'; b.style.opacity='0'; setTimeout(()=>b.remove(),450); },m.id?6000:3200); }
 
 let farmMode='all', calOff=0;
 /* تقويم الإنجاز الشهري: لون اليوم حسب نخل اليوم، ونقطة لأيام الذكر */
@@ -274,7 +282,7 @@ RENDER.farm=function(){
     ${calendarHTML()}
     ${S.kh?`<div class="sec"><h2>بستان الختمة</h2><span>${ar(juzDone(S.kh.page))} من ٣٠ جزءًا</span></div><button class="card kgCard" data-kh="1">${gardenHTML(S.kh.page)}<small>كل جزء تتمّه من ختمتك يغرس شجرة هنا</small></button>`:''}
     <div class="sec"><h2>محطاتك</h2><span>${ar(S.ms.length)} من ${ar(MS.length)}</span></div>
-    <div class="msGrid">${MS.map(m=>`<div class="msItem ${S.ms.includes(m.id)?'on':''}"><div class="medal">${icon(m.i)}</div><b>${m.t}</b><small>${m.d}</small></div>`).join('')}</div>
+    <div class="msGrid">${MS.map(m=>{ const on=S.ms.includes(m.id), H=`<div class="medal">${icon(m.i)}</div><b>${m.t}</b><small>${m.d}</small>`; return on?`<button class="msItem on" data-sh="${shReg({a:1,i:m.i,big:m.t,sub:m.d})}" aria-label="شارك محطة ${m.t}">${H}<em>${SHI}شارك</em></button>`:`<div class="msItem">${H}</div>`; }).join('')}</div>
     <div style="margin:16px;display:flex;gap:10px"><button class="btn" id="plantBtn" style="flex:1">ازرع نخلة الآن</button><button class="btn ghost" id="shareBtn2" style="flex:1;height:52px;background:var(--card)">شارك مزرعتك</button></div>
   </div>`;
   const F=window.makeFarm($('#bigFarm'),360,300); F.set(n,false);
@@ -341,7 +349,7 @@ function goSource(name){ showTab('ev'); const el=[...document.querySelectorAll('
 /* ================= حصن المسلم + أدعية المواسم ================= */
 const SEA=window.SEASONS, DUAN=window.DUA_SECTIONS.reduce((n,x)=>n+x.items.length,0);
 let duaSec=null;
-const duaCard=(i,sub)=>`<div class="zcard still"><header><b>${sub?sub+' · ':''}${i.w}</b>${i.n>1?`<span class="cntPill">${times(i.n)}</span>`:''}</header><p class="${i.t.length<60?'short':''}">${i.t}</p>${i.tip?`<footer><span>${i.tip}</span></footer>`:''}</div>`;
+const duaCard=(i,sub)=>`<div class="zcard still"><header><b>${sub?sub+' · ':''}${i.w}</b>${i.n>1?`<span class="cntPill">${times(i.n)}</span>`:''}</header><p class="${i.t.length<60?'short':''}">${i.t}</p><footer class="hasSh"><span>${i.tip||''}</span>${shBtn({k:i.w,text:i.t,n:i.n,src:i.src})}</footer></div>`;
 const duaNav=(t,lbl)=>`<div class="nav"><button class="back" id="dBack">${icon('chevronR')}<span>${lbl}</span></button><div class="ttl">${t}</div><div class="end"></div></div>`;
 function openDua(id){
   const D=window.DUA_SECTIONS, v=$('#v-dua'), x=D.find(k=>k.id===id); duaSec=x?id:null; stack=[]; push('dua'); activeTap=null;
@@ -359,7 +367,7 @@ let cur=null, scene=null;
 function openWird(id){ cur=BY[id]; curPeriod=period(); push('counter'); buildCounter(); }
 function buildCounter(){
   const a=cur, v=$('#v-counter');
-  v.innerHTML=`${navHTML(a.name,'c')}
+  v.innerHTML=`${navHTML(a.name,'c',{k:a.name,text:a.text,src:a.src})}
     <div class="dcard"><p class="dtext ${a.xlong?'xlong':a.long?'long':''}">${a.text}</p></div>
     ${a.period?`<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px"><button data-p="am" class="${curPeriod==='am'?'on':''}">الصباح</button><button data-p="pm" class="${curPeriod==='pm'?'on':''}">المساء</button></div>`:''}
     <div class="scene" id="cScene"><svg></svg></div>
@@ -405,12 +413,12 @@ function buildAdhkar(scrollToCur){
     <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px">${['am','pm','sleep'].map(p=>`<button data-sp="${p}" class="${sesP===p?'on':''}">${pName(p)}</button>`).join('')}</div>
     ${sesP==='sleep'?'':`<div class="lenPick" role="group" aria-label="طول الأذكار">${[['short','المختصرة',SES.length],['full','الكاملة',fullOf(sesP).length]].map(([k,l,n])=>`<button data-len="${k}" class="${S.prefs.adh===k?'on':''}">${l}<i>${ar(n)}</i></button>`).join('')}</div>`}
     <div class="sessTop"><div class="bar"><i style="width:${d/L.length*100}%;background:var(--accent)"></i></div><small>${ar(d)} / ${ar(L.length)}</small></div>
-    <div class="scroll" id="aList" style="padding-bottom:0"><div class="sess">${L.map((z,i)=>{ const n=scnt(z,sesP), done=n>=z.n, txt=(sesP==='pm'&&z.pm)?z.pm:z.am;
-      return `<button class="zcard ${done?'isdone':''} ${c&&c.id===z.id?'cur':''}" data-z="${i}"><header><b>${sesP==='pm'&&z.titlePm||z.title}</b><span class="cntPill">${done?'تم':ar(z.n-n)}</span></header>
-      <p class="${txt.length<40?'short':''}">${txt}</p><footer><span>${z.fadl}</span>${z.n>1?`<small>${times(z.n)}${z.day?' في اليوم':''}</small>`:''}</footer></button>`; }).join('')}
+    <div class="scroll" id="aList" style="padding-bottom:0"><div class="sess">${sesP==='sleep'&&HAS_NOTIF&&S.prefs.notif.sleep?`<label class="slpRow"><div><b>وقت التذكير</b><small>${ishaNote()}</small></div><select class="select" id="aSleep" aria-label="وقت تذكير أذكار النوم">${sleepOpts()}</select></label>`:''}${L.map((z,i)=>{ const n=scnt(z,sesP), done=n>=z.n, txt=(sesP==='pm'&&z.pm)?z.pm:z.am;
+      return `<div class="zwrap">${shBtn({k:sesP==='pm'&&z.titlePm||z.title,text:txt,n:z.n,src:z.src})}<button class="zcard ${done?'isdone':''} ${c&&c.id===z.id?'cur':''}" data-z="${i}"><header><b>${sesP==='pm'&&z.titlePm||z.title}</b><span class="cntPill">${done?'تم':ar(z.n-n)}</span></header>
+      <p class="${txt.length<40?'short':''}">${txt}</p><footer><span>${z.fadl}</span>${z.n>1?`<small>${times(z.n)}${z.day?' في اليوم':''}</small>`:''}</footer></button></div>`; }).join('')}
       ${sesP==='sleep'?`<div class="card" style="margin:0">${suraRowHTML('mulk')}</div>`:''}
       <p class="disc" style="margin:4px 4px 8px">اضغط على الذكر بعد قوله${WEB?'':'، أو استخدم زرار الصوت للعدّ'}.</p></div></div>`;
-  $('#aBack').onclick=()=>showTab(tab);
+  $('#aBack').onclick=()=>showTab(tab); const as=$('#aSleep'); if(as) as.onchange=e=>{ setSleep(e.target.value); flash('سيصلك التذكير '+fmtT(e.target.value)); };
   const [si,st,sb]=SES_STYLE[sesP];
   $('#aInfo').onclick=()=>infoSheet(sesP==='sleep'
     ? {name:'أذكار النوم',srcT:SL[0].title,icon:si,tint:st,bg:sb,hadith:SL[0].fadl,src:SL[0].src,grade:SL[0].grade,tip:'تُقال إذا أويت إلى فراشك. والسنة أن تنام على شقك الأيمن، وأن يكون «اللهم أسلمت وجهي إليك» آخر ما تقوله.'}
@@ -440,7 +448,7 @@ function phaseOf(n){ let acc=0; for(let i=0;i<T.phases.length;i++){ const p=T.ph
 function openTasbeeh(k){ curPrayer=k||T.prayers.find(([p])=>prayerTotal(p)<100)?.[0]||'fajr'; push('tasbeeh'); buildTasbeeh(); }
 function buildTasbeeh(){
   const v=$('#v-tasbeeh');
-  v.innerHTML=`${navHTML('بعد الصلاة','t')}
+  v.innerHTML=`${navHTML('بعد الصلاة','t',{k:'التسبيح دبر الصلاة',text:T.phases.map(p=>p.t+(p.n>1?' ('+ar(p.n)+')':'')).join('\n'),src:T.src})}
     <div class="seg" role="tablist" style="grid-template-columns:repeat(5,minmax(0,1fr))">${T.prayers.map(([k,l])=>`<button role="tab" data-pr="${k}" class="${k===curPrayer?'on':''}">${l}</button>`).join('')}</div>
     <div class="phases" id="tPh"></div>
     <div class="ringWrap" id="tRing"><svg viewBox="0 0 260 260" aria-hidden="true"><circle cx="130" cy="130" r="112" style="fill:var(--card)"/><circle cx="130" cy="130" r="112" fill="none" style="stroke:var(--sep)" stroke-width="12"/><circle id="tArc" cx="130" cy="130" r="112" fill="none" style="stroke:var(--accent-text);transition:stroke-dasharray .3s" stroke-width="12" stroke-linecap="round" transform="rotate(-90 130 130)" stroke-dasharray="0 704"/></svg><div class="ringIn" id="tIn"></div></div>
@@ -478,7 +486,7 @@ function doneSheet(a,isAlt,n){
   sheet(`<div class="shead">${bigIco(a)}<h2>${a.doneT||'أتممت الورد'}</h2><span>${ar(n)} / ${ar(a.target)} · ${a.name}</span></div>
     ${a.rewards?`<div class="rewards ${a.rewards.length<3?'one':''}">${a.rewards.map(r=>`<div>${r}</div>`).join('')}</div>`:''}
     ${hadithBlock(a)}
-    <button class="btn" data-home>تم</button><button class="btn ghost" data-close>${a.fixed===false||isAlt?'متابعة':'زيادة في الخير'}</button>`,h=>{ h.querySelector('[data-home]').onclick=()=>{ closeSheet(); showTab(tab); maybeReview(); }; });
+    <button class="btn" data-home>تم</button><button class="btn soft" data-sh="${shReg({a:1,i:a.icon,big:a.doneT||'أتممت الورد',sub:((a.doneT||'').includes(a.name)?'':a.name+(n>1?' · '+times(n):''))})}">${SHI}شارك إنجازك</button><button class="btn ghost" data-close>${a.fixed===false||isAlt?'متابعة':'زيادة في الخير'}</button>`,h=>{ h.querySelector('[data-home]').onclick=()=>{ closeSheet(); showTab(tab); maybeReview(); }; });
 }
 
 /* طلب تقييم داخل التطبيق: مرة واحدة بعد ٧ أيام ذكر على الأقل */
@@ -495,7 +503,7 @@ const nativeNotifHTML=sw=>`<div class="lbl">التذكيرات</div>
     <div class="lbl">صوت التذكيرات</div>
     <div class="seg wide" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['drop','صوت غِراس (قطرة ماء)'],['phone','صوت الموبايل']].map(([k,l])=>`<button data-ns="${k}" class="${(S.prefs.nsound||'drop')===k?'on':''}">${l}</button>`).join('')}</div>`}
     <div class="lbl">وقت تذكير أذكار النوم</div>
-    <select class="select" id="sSleep">${['21:00','21:30','22:00','22:30','23:00','23:30','00:00','00:30','01:00'].map(t=>`<option value="${t}" ${t===S.prefs.sleepAt?'selected':''}>${fmtT(t)}</option>`).join('')}</select>`;
+    <select class="select" id="sSleep">${sleepOpts()}</select><p class="disc" style="margin:0">${ishaNote()}</p>`;
 function openSettings(){
   const sw=(id,on)=>`<button class="sw" id="${id}" role="switch" aria-checked="${!!on}"></button>`;
   sheet(`<div class="shead"><h2>الإعدادات</h2></div>
@@ -538,7 +546,7 @@ function openSettings(){
       const sc=h.querySelector('#sCloud'); if(sc) sc.onclick=()=>{ S.prefs.cloud=S.prefs.cloud===false; save(); pushNative(); sc.setAttribute('aria-checked',S.prefs.cloud); };
       h.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{ S.prefs.adh=b.dataset.ad; save(); h.querySelectorAll('[data-ad]').forEach(x=>x.classList.toggle('on',x===b)); if(!stack.length) RENDER[tab](); });
       tg('#sHap','hap'); tg('#sSnd','sound'); tg('#sVol','vol');
-      if(hasN) h.querySelector('#sSleep').onchange=e=>{ S.prefs.sleepAt=e.target.value; save(); scheduleAll(); };
+      if(hasN) h.querySelector('#sSleep').onchange=e=>setSleep(e.target.value);
       h.querySelectorAll('[data-fs]').forEach(b=>b.onclick=()=>{ S.prefs.fs=+b.dataset.fs; save(); applyFs(); h.querySelectorAll('[data-fs]').forEach(x=>x.classList.toggle('on',x===b)); });
       h.querySelectorAll('[data-ho]').forEach(b=>b.onclick=()=>{ S.prefs.hOff=+b.dataset.ho; save(); h.querySelectorAll('[data-ho]').forEach(x=>x.classList.toggle('on',x===b)); h.querySelector('#hPrev').textContent=hijri()+' — عدّله إن اختلف عن بلدك'; scheduleAll(); });
       if(!WEB) h.querySelector('#sMail').onclick=()=>openExt('mailto:?subject='+encodeURIComponent('غراس — اقتراح')+'&body='+encodeURIComponent('\n\n—\nالإصدار '+APP_VERSION));
@@ -584,7 +592,7 @@ async function scheduleAll(){
       if(N.am) add(b+1,plus(t.fajr,20),'أذكار الصباح','أصبحنا وأصبح الملك لله — ابدأ يومك بأذكار الصباح','adhkar-am');
       if(N.hisn) add(b+2,plus(t.sunrise,30),'ورد الحماية','لا إله إلا الله وحده لا شريك له… ١٠٠ مرة: حِرز من الشيطان حتى تُمسي','hisn');
       if(N.pm) add(b+3,plus(t.asr,20),'أذكار المساء','أمسينا وأمسى الملك لله — حان وقت أذكار المساء','adhkar-pm');
-      if(N.sleep){ const [sh,sm]=(S.prefs.sleepAt||'22:30').split(':').map(Number); const at=atH(d,sh,sm); if(sh<4) at.setDate(at.getDate()+1); add(b+4,at,'أذكار النوم','باسمك ربي وضعت جنبي — لا تنم قبل أذكار النوم','adhkar-sleep'); }
+      if(N.sleep){ const [sh,sm]=(S.prefs.sleepAt||'21:00').split(':').map(Number); let at=atH(d,sh,sm); if(sh<4) at.setDate(at.getDate()+1); const ish=plus(t.isha,10); if(at<ish) at=ish; add(b+4,at,'أذكار النوم','باسمك ربي وضعت جنبي — لا تنم قبل أذكار النوم','adhkar-sleep'); }
       if(N.fast){ const tm=new Date(d); tm.setDate(tm.getDate()+1); const f=fastsFor(tm), st=seasonStartFor(tm);
         if(f.length){ const k=f[0][0]; add(b+50,atH(d,20,0),'غدًا '+f.map(x=>x[1]).join(' · '),'انوِ الصيام من الليلة — '+FS[k].hadith,'fast-'+k); }
         else if(st&&!(N.hilal&&st[0]!=='shawwal')) add(b+51,atH(d,20,0),FS[st[0]].title,st[1]+' — '+FS[st[0]].hadith,'fast-'+st[0]); }
@@ -619,39 +627,69 @@ async function setupVolume(){
     if(S.prefs.vol) volHandle=await VB.addListener('volumeButtonPressed',()=>{ if(activeTap && !$('#sheetHost').innerHTML && stack.length) activeTap(); }); }catch(e){}
 }
 
-/* ================= share card ================= */
-async function farmCardImage(){
-  const W1=1080,H1=1350, c=document.createElement('canvas'); c.width=W1; c.height=H1; const g=c.getContext('2d');
-  const grd=g.createLinearGradient(0,0,0,H1); grd.addColorStop(0,'#2A8A5A'); grd.addColorStop(1,'#0F4A33'); g.fillStyle=grd; g.fillRect(0,0,W1,H1);
-  const tmp=document.createElementNS('http://www.w3.org/2000/svg','svg'); tmp.setAttribute('xmlns','http://www.w3.org/2000/svg'); tmp.setAttribute('width','960'); tmp.setAttribute('height','720');
-  document.body.appendChild(tmp); const F=window.makeFarm(tmp,360,270); F.set(tot('palm'),false);
-  tmp.querySelectorAll('.drift,.birds,.flow').forEach(e=>e.removeAttribute('class'));
-  const xml=new XMLSerializer().serializeToString(tmp); tmp.remove();
-  const img=new Image(); await new Promise((res,rej)=>{ img.onload=res; img.onerror=rej; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml); });
-  g.save(); const x=60,y=330,w=960,h=720,r=48; g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); g.clip(); g.drawImage(img,x,y,w,h); g.restore();
-  g.direction='rtl'; g.textAlign='center'; g.fillStyle='#FFFFFF';
-  const ui='GhirasUI, "IBM Plex Sans Arabic", sans-serif', q='GhirasQ, Amiri, serif';
-  g.font=`700 64px ${ui}`; g.fillText('غِراس',W1/2,120);
-  g.font=`600 54px ${ui}`; g.fillText(`زرعتُ اليوم ${ar(cnt('palm'))} نخلة في الجنة`,W1/2,215);
-  g.font=`500 36px ${ui}`; g.globalAlpha=.85; g.fillText(`وفي مزرعتي ${ar(tot('palm'))} نخلة — بإذن الله`,W1/2,275); g.globalAlpha=1;
-  g.font=`700 40px ${q}`; g.fillText('«مَن قال: سبحان الله العظيم وبحمده',W1/2,1150); g.fillText('غُرست له نخلة في الجنة»',W1/2,1210);
-  g.font=`500 26px ${ui}`; g.globalAlpha=.75; g.fillText('الترمذي (3464) · تطبيق غِراس',W1/2,1280); g.globalAlpha=1;
-  return c.toDataURL('image/png');
+/* ================= share card: صورة لأي ذكر أو دعاء أو إنجاز، واسم التطبيق أسفلها ================= */
+const SHARE_URL='https://erakisstore-droid.github.io/ghiras-app/';
+const loadImg=src=>new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=src; });
+const svgImg=xml=>loadImg('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml));
+async function farmImg(palms){
+  const t=document.createElementNS('http://www.w3.org/2000/svg','svg'); t.setAttribute('xmlns','http://www.w3.org/2000/svg'); t.setAttribute('width','1080'); t.setAttribute('height','540');
+  t.style.cssText='position:fixed;left:-3000px;top:0'; document.body.appendChild(t);
+  try{ window.makeFarm(t,360,180).set(palms,false); t.querySelectorAll('.drift,.birds,.flow').forEach(e=>e.removeAttribute('class')); t.removeAttribute('style'); return await svgImg(new XMLSerializer().serializeToString(t)); } finally{ t.remove(); }
 }
-async function shareFarm(){
-  sheet(`<div class="shead"><h2>شارك مزرعتك</h2><span>شجّع غيرك على الذكر</span></div><div id="shBox" style="min-height:120px;display:flex;align-items:center;justify-content:center;color:var(--muted)">جارٍ التجهيز…</div><button class="btn" id="shGo" disabled>مشاركة</button><button class="btn ghost" data-close>إغلاق</button>`, async h=>{
-    let url; try{ url=await farmCardImage(); }catch(e){ h.querySelector('#shBox').textContent='تعذّر تجهيز الصورة'; return; }
-    h.querySelector('#shBox').innerHTML=`<img class="shareImg" src="${url}" alt="بطاقة مزرعتك">`; const go=h.querySelector('#shGo'); go.disabled=false;
-    go.onclick=async()=>{
-      const text=`زرعتُ اليوم ${ar(cnt('palm'))} نخلة في الجنة بذكر «سبحان الله العظيم وبحمده» — جرّب تطبيق غِراس`;
-      try{
-        if(Cap.Filesystem && Cap.Share){ const f=await Cap.Filesystem.writeFile({path:'ghiras-farm.png',data:url.split(',')[1],directory:'CACHE'}); await Cap.Share.share({title:'غِراس',text,files:[f.uri]}); return; }
-        const blob=await (await fetch(url)).blob(), file=new File([blob],'ghiras-farm.png',{type:'image/png'});
-        if(navigator.canShare&&navigator.canShare({files:[file]})) await navigator.share({files:[file],text}); else go.textContent='اضغط مطولًا على الصورة لحفظها';
-      }catch(e){}
-    };
+function wrapText(g,text,max){
+  const out=[]; text.split('\n').forEach(par=>{ let line=''; par.trim().split(/\s+/).forEach(w=>{ const n=line?line+' '+w:w; if(line&&g.measureText(n).width>max){ out.push(line); line=w; } else line=n; }); if(line) out.push(line); }); return out;
+}
+async function shareImage(o){
+  const W=1080, UI='GhirasUI, "IBM Plex Sans Arabic", sans-serif', Q='GhirasQ, Amiri, serif', BAND=330, FOOT=150;
+  try{ await Promise.all([document.fonts.load('700 60px GhirasQ','بسم'),document.fonts.load('500 40px GhirasUI','غراس'),document.fonts.load('600 40px GhirasUI','غراس'),document.fonts.load('700 40px GhirasUI','غراس')]); }catch(e){}
+  const c=document.createElement('canvas'), g=c.getContext('2d'); let H=1350, L=[], fs=0, lh=0;
+  const src=o.src?String(o.src).split(' — ')[0]:'', cnt=o.n>1?times(o.n):'';
+  const top=o.k?190:120, below=(cnt?64:0)+(src?56:0)+40;
+  if(!o.a){ /* الخط يصغر مع طول النص، ثم تطول الصورة عند الحاجة */
+    const fit=h=>{ for(fs=96;fs>=44;fs-=4){ g.font=`700 ${fs}px ${Q}`; lh=fs*1.85; L=wrapText(g,o.text,W-150); if(L.length*lh<=h-top-below-BAND-FOOT) return true; } return false; };
+    H=[1350,1620,1920].find(fit); if(!H){ fs=44; lh=fs*1.85; g.font=`700 ${fs}px ${Q}`; L=wrapText(g,o.text,W-150); H=Math.ceil(top+below+BAND+FOOT+L.length*lh); }
+  }
+  c.width=W; c.height=H; g.direction='rtl'; g.textAlign='center'; g.textBaseline='alphabetic';
+  const bgc=o.a?['#2A8A5A','#15573D']:['#F8F6EE','#F1F3E4'], fy=H-FOOT-BAND, mid=W/2;
+  const bgr=g.createLinearGradient(0,0,0,H-FOOT); bgr.addColorStop(0,bgc[0]); bgr.addColorStop(1,bgc[1]); g.fillStyle=bgr; g.fillRect(0,0,W,H);
+  /* المزرعة في الأسفل، وأعلاها يذوب في الخلفية */
+  const fm=await farmImg(Math.max(18,Math.min(o.palms?60:26,tot('palm')))), lay=document.createElement('canvas'); lay.width=W; lay.height=BAND+60; const lg=lay.getContext('2d');
+  lg.drawImage(fm,0,BAND+60-540,W,540); lg.globalCompositeOperation='destination-in'; const fade=lg.createLinearGradient(0,0,0,170); fade.addColorStop(0,'rgba(0,0,0,0)'); fade.addColorStop(1,'#000'); lg.fillStyle=fade; lg.fillRect(0,0,W,BAND+60); g.drawImage(lay,0,fy-60);
+  if(o.a){
+    const cy=Math.round(fy*.27), Rd=96, md=g.createLinearGradient(mid-Rd,cy-Rd,mid+Rd,cy+Rd); md.addColorStop(0,'#F3D58C'); md.addColorStop(1,'#C9963F'); g.fillStyle=md; g.beginPath(); g.arc(mid,cy,Rd,0,7); g.fill();
+    const ic=await svgImg(`<svg xmlns="http://www.w3.org/2000/svg" width="104" height="104" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${window.ICONS[o.i]||window.ICONS.palm}</svg>`); g.drawImage(ic,mid-52,cy-52,104,104);
+    let z=124; for(;z>56;z-=4){ g.font=`700 ${z}px ${UI}`; L=wrapText(g,o.big,W-140); if(L.length<=(z>90?1:2)) break; }
+    let y=cy+Rd+z+50; g.fillStyle='#fff'; L.forEach(t=>{ g.fillText(t,mid,y); y+=z*1.35; });
+    if(o.sub){ g.font=`500 46px ${UI}`; g.globalAlpha=.9; wrapText(g,o.sub,W-160).forEach(t=>{ g.fillText(t,mid,y+4); y+=66; }); g.globalAlpha=1; }
+  } else {
+    if(o.k){ g.fillStyle='#1E7A4C'; let z=42; do{ g.font=`600 ${z}px ${UI}`; z-=2; }while(g.measureText(o.k).width>W-140&&z>26); g.fillText(o.k,mid,118); }
+    const room=fy-top-below; let y=top+Math.max(0,(room-L.length*lh)/2)+lh*.68; g.fillStyle='#12382A'; g.font=`700 ${fs}px ${Q}`; L.forEach(t=>{ g.fillText(t,mid,y); y+=lh; });
+    y+=-lh*.68+44; if(cnt){ g.fillStyle='#1E7A4C'; g.font=`600 36px ${UI}`; g.fillText(cnt,mid,y); y+=58; }
+    if(src){ g.fillStyle='#5E6F64'; let z=28; do{ g.font=`500 ${z}px ${UI}`; z-=2; }while(g.measureText(src).width>W-120&&z>18); g.fillText(src,mid,y); }
+  }
+  g.fillStyle='#0F4A33'; g.fillRect(0,H-FOOT,W,FOOT);
+  const S0=96, iy=H-FOOT+(FOOT-S0)/2; g.font=`700 50px ${UI}`; const tw=g.measureText('غِراس').width; g.font=`500 28px ${UI}`; const x0=mid+(Math.max(tw,g.measureText('ازرع جنتك بالذكر').width)+S0+24)/2;
+  try{ const ic=await loadImg('img/app-icon.jpg'), x=x0-S0, r=22; g.save(); g.beginPath(); g.moveTo(x+r,iy); g.arcTo(x+S0,iy,x+S0,iy+S0,r); g.arcTo(x+S0,iy+S0,x,iy+S0,r); g.arcTo(x,iy+S0,x,iy,r); g.arcTo(x,iy,x+S0,iy,r); g.closePath(); g.clip(); g.drawImage(ic,x,iy,S0,S0); g.restore(); }catch(e){}
+  g.textAlign='right'; g.fillStyle='#fff'; g.font=`700 50px ${UI}`; g.fillText('غِراس',x0-S0-24,iy+46); g.globalAlpha=.85; g.font=`500 28px ${UI}`; g.fillText('ازرع جنتك بالذكر',x0-S0-24,iy+90); g.globalAlpha=1;
+  return c.toDataURL('image/jpeg',.92);
+}
+/* كل زر مشاركة يحمل رقم بطاقته، ومستمع واحد يفتحها */
+const SHL=[], shReg=o=>SHL.push(o)-1;
+const SHI='<svg class="shI" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+const shBtn=(o,cls)=>`<button class="${cls||'shB'}" data-sh="${shReg(o)}" aria-label="مشاركة كصورة">${SHI}</button>`;
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-sh]'); if(!b) return; e.preventDefault(); e.stopPropagation(); const o=SHL[+b.dataset.sh]; document.querySelectorAll('.banner').forEach(x=>x.remove()); if(o) openShare(o); },true);
+function openShare(o){
+  sheet(`<div class="shead"><h2>${o.a?'شارك إنجازك':'شارك الذكر'}</h2><span>«الدالّ على الخير كفاعله»</span></div><div id="shBox" class="shBox">جارٍ التجهيز…</div><button class="btn" id="shGo" disabled>مشاركة</button><button class="btn ghost" data-close>إغلاق</button>`, async h=>{
+    const box=h.querySelector('#shBox'), go=h.querySelector('#shGo'); let url; try{ url=await shareImage(o); }catch(e){ console.log('share',e); if(box.isConnected) box.textContent='تعذّر تجهيز الصورة'; return; }
+    if(!box.isConnected) return; box.innerHTML=`<img class="shareImg" src="${url}" alt="صورة للمشاركة">`; go.disabled=false;
+    const file=new File([Uint8Array.from(atob(url.split(',')[1]),x=>x.charCodeAt(0))],'ghiras.jpg',{type:'image/jpeg'}), text='من تطبيق غِراس\n'+SHARE_URL;
+    go.onclick=async()=>{ try{
+      if(Cap.Filesystem&&Cap.Share){ const f=await Cap.Filesystem.writeFile({path:'ghiras-'+Date.now()%1000+'.jpg',data:url.split(',')[1],directory:'CACHE'}); await Cap.Share.share({title:'غِراس',text,files:[f.uri]}); return; }
+      if(navigator.canShare&&navigator.canShare({files:[file]})) await navigator.share({files:[file],text}); else go.textContent='اضغط مطولًا على الصورة لحفظها';
+    }catch(e){} };
   });
 }
+function shareFarm(){ const t=cnt('palm'); openShare({a:1,i:'palm',big:ar(tot('palm'))+' نخلة',sub:t?`في مزرعتي، منها ${ar(t)} اليوم`:'في مزرعتي بإذن الله',palms:tot('palm')||1}); }
 
 /* ================= onboarding ================= */
 let onbStep=0;
@@ -695,7 +733,7 @@ function freeRowHTML(){ const d=fdu(), n=fcnt(); return `<button class="row" dat
 function openFree(){ push('free'); buildFree(); }
 function buildFree(){
   const d=fdu(), v=$('#v-free'), t=ftarget();
-  v.innerHTML=`${navHTML('المسبحة الحرّة','f')}
+  v.innerHTML=`${navHTML('المسبحة الحرّة','f',{k:d.title,text:d.g==='q'?'﴿'+d.text+'﴾':d.text,src:d.src})}
     <button class="dcard freePick" id="fPick"><p class="dtext ${d.text.length>160?'xlong':d.text.length>60?'long':''} ${d.g==='q'?'qtext':''}">${d.g==='q'?'﴿'+d.text+'﴾':d.text}</p><span class="fchange">${icon('list')}اختر ذكرًا آخر</span></button>
     <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px">${[[33,'٣٣'],[100,'١٠٠'],[0,'مفتوح']].map(([k,l])=>`<button data-ft="${k}" class="${t===k?'on':''}">${l}</button>`).join('')}</div>
     <div class="ringWrap" id="fRing"><svg viewBox="0 0 260 260" aria-hidden="true"><circle cx="130" cy="130" r="112" style="fill:var(--card)"/><circle cx="130" cy="130" r="112" fill="none" style="stroke:var(--sep)" stroke-width="12"/><circle id="fArc" cx="130" cy="130" r="112" fill="none" style="stroke:#7A4E9E;transition:stroke-dasharray .3s" stroke-width="12" stroke-linecap="round" transform="rotate(-90 130 130)" stroke-dasharray="0 704"/></svg><div class="ringIn" id="fIn"></div></div>
@@ -813,6 +851,7 @@ function khInfo(){
     <select class="select" id="kSura"><option value="">اختر سورة</option>${QM.sura.map((s,i)=>`<option value="${i+1}">${ar(i+1)}. ${s[2]}</option>`).join('')}</select>
     <div class="lbl">انتقل إلى جزء</div>
     <select class="select" id="kJuz"><option value="">اختر جزءًا</option>${[...Array(30)].map((_,i)=>`<option value="${i+1}">الجزء ${ar(i+1)}</option>`).join('')}</select>
+    ${k&&juzDone(k.page)?`<button class="btn soft" data-sh="${shReg({a:1,i:'quran',big:'أتممتُ '+(juzDone(k.page)===1?'جزءًا':juzDone(k.page)===2?'جزأين':ar(juzDone(k.page))+(juzDone(k.page)<11?' أجزاء':' جزءًا')),sub:'من ختمة القرآن الكريم'})}">${SHI}شارك تقدّمك</button>`:''}
     ${k?'<button class="btn ghost" id="kPlan">خطة الختمة والتذكير</button>':'<button class="btn ghost" id="kPlan">ابدأ ختمة</button>'}
     <button class="btn" data-close>تم</button>`,h=>{
       h.querySelector('#kSura').onchange=e=>{ const s=+e.target.value; if(!s) return; const g=QM.sura[s-1][0]; let p=1; while(p<QP&&pageStart(p+1)<=g) p++; closeSheet(); renderPage(p); };
@@ -826,7 +865,7 @@ function khComplete(){
     ${gardenHTML(QP)}
     <div class="ev" style="margin:0"><p>«مَن قرأ حرفًا من كتاب الله فله به حسنة، والحسنة بعشر أمثالها»</p></div>
     
-    <button class="btn" id="kAgain">ابدأ ختمة جديدة</button><button class="btn ghost" data-close>لاحقًا</button>`,h=>{ h.querySelector('#kAgain').onclick=()=>{ const o=S.kh; closeSheet(); const td=dayKey(); S.kh={start:td,days:o.days,at:o.at,page:0,pos:1,log:{[td]:0}}; save(); scheduleAll(); openQuran(1); }; });
+    <button class="btn soft" data-sh="${shReg({a:1,i:'quran',big:'ختمتُ القرآن الكريم',sub:'الختمة رقم '+ar(S.khRounds)})}">${SHI}شارك ختمتك</button><button class="btn" id="kAgain">ابدأ ختمة جديدة</button><button class="btn ghost" data-close>لاحقًا</button>`,h=>{ h.querySelector('#kAgain').onclick=()=>{ const o=S.kh; closeSheet(); const td=dayKey(); S.kh={start:td,days:o.days,at:o.at,page:0,pos:1,log:{[td]:0}}; save(); scheduleAll(); openQuran(1); }; });
 }
 
 /* ================= v1.3: Android back button ================= */
